@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Each compiler builds and tests the library, then builds the README's
+  # example and runs it.
+  # upstream: matz/spinel's release; fork: saeki-mototsune/spinel's.
+  test:
+    name: test (${{ matrix.compiler }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: upstream
+            repository: matz/spinel
+            tag: "2026.10.25"
+          - compiler: fork
+            repository: saeki-mototsune/spinel
+            tag: "2026.12.04.16712"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+        with:
+          ruby-version: "3.3"
+
+      - uses: ./.github/actions/setup-spinel
+        with:
+          repository: ${{ matrix.repository }}
+          tag: ${{ matrix.tag }}
+          cache-name: ${{ matrix.compiler }}
+
+      - name: Standalone check
+        run: |
+          script/check-standalone --self-test
+          script/check-standalone
+
+      - name: Tests
+        run: |
+          spinel --version
+          spin flags
+          spin test
+
+      # The README's first ruby block is examples/send/bin/send.rb; it is
+      # built and run, and its output is the README's.
+      - name: Send example
+        run: |
+          awk '/^```ruby$/ { inside = 1; next } /^```$/ && inside { exit } inside' README.md |
+            diff - examples/send/bin/send.rb
+          awk '/^```text$/ { inside = 1; next } /^```$/ && inside { exit } inside' README.md > expected.txt
+          cd examples/send
+          spin build
+          build/bin/send > ../../actual.txt
+          cd ../..
+          diff expected.txt actual.txt

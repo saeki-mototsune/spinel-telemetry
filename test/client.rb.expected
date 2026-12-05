@@ -1,0 +1,8 @@
+ok   one POST to the endpoint, with the envelope, its type and the auth header
+ok   each send has its own event id, and the status is the transport's
+ok   what the transport raises is raised
+ok   the base transport sends nothing and answers 0
+ok   a DSN that does not read is an ArgumentError naming the part
+ok   sampling: draw < rate, the draw in 0.0...1.0
+ok   the version
+7 tests, 43 assertions, 0 failures

@@ -1,0 +1,133 @@
+#!/usr/bin/env ruby
+# Guards the boundary of the library: no file of it (spinel-telemetry.rb and
+# spinel-telemetry/) may require anything outside spinel-telemetry/, other than the
+# Ruby standard-library names in ALLOWED. The library must load on its own.
+# It also checks that SpinelTelemetry::VERSION in spinel-telemetry.rb is the version
+# spin.toml publishes, and, loading the library under CRuby, that its code
+# names no constant that nothing it loads defines: a constant named in a
+# method body resolves only when the method runs, so a name the library
+# does not define would pass the
+# require check and fail at call time.
+#
+# usage: ruby script/check-standalone [--self-test]
+ALLOWED = %w[securerandom].freeze
+
+# The offences in `files` (relative paths under root), as "file:line: text".
+def offences(root, files)
+  found = []
+  files.each do |f|
+    File.foreach(File.join(root, f)).with_index(1) do |line, n|
+      code = line.sub(/\A\s*#.*/, "")
+      if (m = code.match(/\A\s*require\s*\(?\s*["']([^"']+)["']/))
+        name = m[1]
+        next if ALLOWED.include?(name) || name.start_with?("spinel-telemetry/")
+
+        found << "#{f}:#{n}: require \"#{name}\" is outside spinel-telemetry/"
+      elsif (m = code.match(/\A\s*require_relative\s*\(?\s*["']([^"']+)["']/))
+        target = File.expand_path(m[1], File.dirname(File.join(root, f)))
+        next if target.start_with?(File.join(File.expand_path(root), "spinel-telemetry") + "/")
+
+        found << "#{f}:#{n}: require_relative \"#{m[1]}\" leaves spinel-telemetry/"
+      end
+    end
+  end
+  found
+end
+
+def check(root)
+  files = Dir.glob("spinel-telemetry/**/*.rb", base: root).sort
+  files.unshift("spinel-telemetry.rb") if File.exist?(File.join(root, "spinel-telemetry.rb"))
+  [files, offences(root, files)]
+end
+
+# The version spin.toml's [package] gives and the one spinel-telemetry.rb's
+# VERSION constant holds ("" where either is missing).
+def versions(root)
+  toml = File.read(File.join(root, "spin.toml"))
+  package = toml[/^\[package\]\s*\n(.*?)(?=^\[|\z)/m, 1].to_s
+  published = package[/^version\s*=\s*"([^"]*)"/, 1].to_s
+  entry = File.join(root, "spinel-telemetry.rb")
+  constant = File.exist?(entry) ? File.read(entry)[/^\s*VERSION\s*=\s*"([^"]*)"/, 1].to_s : ""
+  [published, constant]
+end
+
+if ARGV == ["--self-test"]
+  require "tmpdir"
+  require "fileutils"
+  Dir.mktmpdir do |dir|
+    bad = File.join(dir, "bad")
+    good = File.join(dir, "good")
+    FileUtils.mkdir_p([File.join(bad, "spinel-telemetry"), File.join(good, "spinel-telemetry")])
+    File.write(File.join(bad, "spinel-telemetry", "a.rb"), "require \"securerandom\"\nrequire \"rails\"\nrequire_relative \"../other\"\n")
+    File.write(File.join(good, "spinel-telemetry", "a.rb"), "require \"securerandom\"\nrequire \"spinel-telemetry/b\"\nrequire_relative \"b\"\n# require \"rails\"\n")
+    File.write(File.join(good, "spinel-telemetry", "b.rb"), "module B; end\n")
+    File.write(File.join(bad, "spinel-telemetry.rb"), "require \"rails\"\nmodule SpinelTelemetry\n  VERSION = \"0.2.0\"\nend\n")
+    File.write(File.join(good, "spinel-telemetry.rb"), "require \"spinel-telemetry/b\"\nmodule SpinelTelemetry\n  VERSION = \"0.1.0\"\nend\n")
+    toml = "[package]\nname = \"spinel-telemetry\"\nversion = \"0.1.0\"\n\n[dependencies]\nversion = \"9\"\n"
+    File.write(File.join(bad, "spin.toml"), toml)
+    File.write(File.join(good, "spin.toml"), toml)
+    _, bad_found = check(bad)
+    _, good_found = check(good)
+    if bad_found.length != 3
+      warn "self-test: the failing fixture reported #{bad_found.length} offences, expected 3"
+      exit 1
+    end
+    unless good_found.empty?
+      warn "self-test: the passing fixture reported: #{good_found.join("; ")}"
+      exit 1
+    end
+    if versions(bad) != ["0.1.0", "0.2.0"] || versions(good) != ["0.1.0", "0.1.0"]
+      warn "self-test: versions read #{versions(bad).inspect} and #{versions(good).inspect}"
+      exit 1
+    end
+  end
+  puts "check-standalone self-test: ok"
+  exit 0
+end
+
+root = File.expand_path("..", __dir__)
+files, found = check(root)
+unless found.empty?
+  warn "spinel-telemetry requires code outside spinel-telemetry/:"
+  found.each { |o| warn "  #{o}" }
+  exit 1
+end
+published, constant = versions(root)
+if published.empty? || published != constant
+  warn "spin.toml publishes version #{published.inspect}, but SpinelTelemetry::VERSION in spinel-telemetry.rb is #{constant.inspect}"
+  exit 1
+end
+
+# Every capitalised name in the library's code (comments and string
+# literals dropped) must be defined by Ruby or by what it loads.
+$LOAD_PATH.unshift(root)
+require "spinel-telemetry"
+scopes = [Object]
+queue = [SpinelTelemetry]
+until queue.empty?
+  mod = queue.shift
+  next if scopes.include?(mod)
+
+  scopes << mod
+  mod.constants(false).each do |c|
+    value = mod.const_get(c, false)
+    queue << value if value.is_a?(Module) && value.name.to_s.start_with?("SpinelTelemetry")
+  end
+end
+unresolved = []
+files.each do |f|
+  File.foreach(File.join(root, f)).with_index(1) do |line, n|
+    code = line.sub(/\A\s*#.*/, "").gsub(/"(?:\\.|[^"\\])*"/, '""').gsub(/'(?:\\.|[^'\\])*'/, "''").sub(/\s#.*/m, "")
+    code.scan(/(?<![\w:@$])(?:::)?([A-Z]\w*)/).flatten.uniq.each do |name|
+      next if scopes.any? { |s| s.const_defined?(name, false) }
+
+      unresolved << "#{f}:#{n}: #{name}"
+    end
+  end
+end
+unless unresolved.empty?
+  warn "spinel-telemetry names constants nothing it loads defines (they would fail when called):"
+  unresolved.each { |u| warn "  #{u}" }
+  exit 1
+end
+puts "standalone: #{files.length} files, none requiring outside spinel-telemetry/, every constant defined; version #{published}"

@@ -1,0 +1,8 @@
+ok   an event in a request, every field present
+ok   the envelope: its header, the item header and the event
+ok   an event outside a request has no tags, request, transaction or release
+ok   the item header's length is the event's size in bytes, non-ASCII text included
+ok   frames, oldest first
+ok   a time in UTC with milliseconds
+ok   JSON strings: escapes, control bytes and invalid UTF-8
+7 tests, 29 assertions, 0 failures

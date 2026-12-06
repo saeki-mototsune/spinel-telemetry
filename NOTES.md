@@ -21,8 +21,9 @@ are kept. A comment in the code cites a rule as "NOTES.md rule N".
 34. **One method name, one return type.** Two methods sharing a name on
     unrelated classes whose return types differ can corrupt inference in a
     program that compiles both. The library's names are distinctive
-    (`quote_text`, `post_envelope`, `send_error`, the `dsn_` and `client_`
-    readers), and its ErrorEvent's `error_` readers answer the types a
+    (`quote_text`, `post_envelope`, `send_error`, `send_logs`,
+    `send_transaction`, the `dsn_`, `client_`, `attribute_`, `log_`,
+    `span_`, `transaction_` and `profile_` readers), and its ErrorEvent's `error_` readers answer the types a
     program's own error event of the same names is expected to answer
     (cybertrain's does).
 

@@ -1,0 +1,11 @@
+ok   the HTTP status as a span status
+ok   a transaction as JSON: the trace context, the request, the spans
+ok   a transaction outside a request leaves out what is empty
+ok   a transaction's envelope: the trace header, one transaction item
+ok   a profile keeps each frame and each stack once
+ok   a profile's frames: a backtrace line in and out of the application, a plain name
+ok   a profile as JSON: sample format 1, tied to its transaction
+ok   send_transaction: one POST, a fresh event id, the status answered
+ok   send_profiled_transaction: the profile rides in the same envelope, unless it is too small
+ok   ids: a trace id is 32 hex digits, a span id 16, a request's UUID read as a trace id
+10 tests, 46 assertions, 0 failures

@@ -126,7 +126,7 @@ test "sampling: draw < rate, the draw in 0.0...1.0" do
 end
 
 test "the version" do
-  assert_equal "0.1.0", SpinelTelemetry::VERSION
+  assert_equal "0.2.0", SpinelTelemetry::VERSION
 end
 
 SpinelTelemetryTest.summary

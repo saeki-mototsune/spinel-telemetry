@@ -1,0 +1,10 @@
+ok   attributes: typed and plain, in the order first set, a second set replacing the value
+ok   attributes: the defaults a record does not set follow its own
+ok   decimals: six places at most, trailing zeros dropped, not finite as 0
+ok   seconds: since the epoch, with six digits of microseconds
+ok   levels: the six names, their severity numbers, a logger's names read
+ok   a record as JSON: the ids only when given, the body quoted
+ok   a batch: the envelope header, one log item with its count and length, the items
+ok   send_logs: one POST with the defaults, the status answered
+ok   send_logs: no record, or more than 100, is an ArgumentError
+9 tests, 48 assertions, 0 failures

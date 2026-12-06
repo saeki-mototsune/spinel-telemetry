@@ -43,6 +43,70 @@ module SpinelTelemetry
       out
     end
 
+    # A Float as a JSON number, rounded to six decimals, its trailing zeros
+    # dropped (`12.25`, `3`, `-0.5`), written by hand so every build
+    # writes the same digits. A value that is not finite is written `0`.
+    # @example
+    #   SpinelTelemetry::Json.decimal_text(12.2500004) # => "12.25"
+    # @param value [Float]
+    # @return [String]
+    # @api public
+    def self.decimal_text(value)
+      f = value.to_f
+      return "0" if f != f || f > 1.0e300 || f < -1.0e300
+
+      negative = f < 0.0
+      f = -f if negative
+      whole = 0
+      frac = 0
+      if f >= 1.0e12
+        whole = (f + 0.5).to_i
+      else
+        scaled = (f * 1_000_000.0 + 0.5).to_i
+        whole = scaled / 1_000_000
+        frac = scaled % 1_000_000
+      end
+      out = +""
+      out << "-" if negative && (whole > 0 || frac > 0)
+      out << whole.to_s
+      if frac > 0
+        digits = Json.six_digits(frac)
+        last = 6
+        last -= 1 while last > 0 && digits.getbyte(last - 1) == 48
+        out << "."
+        out << digits.byteslice(0, last).to_s
+      end
+      out
+    end
+
+    # A time as seconds since the epoch with microseconds, a JSON number
+    # (`1796521800.012000`), as log records, transactions and spans carry
+    # their times.
+    # @param time [Time]
+    # @return [String]
+    # @api public
+    def self.seconds_text(time)
+      out = +""
+      out << time.to_i.to_s
+      out << "."
+      out << Json.six_digits(time.usec.to_i)
+      out
+    end
+
+    # `n` (0 to 999999) as six digits, zeros in front.
+    # @api private
+    def self.six_digits(n)
+      text = n.to_s
+      out = +""
+      pad = 6 - text.bytesize
+      while pad > 0
+        out << "0"
+        pad -= 1
+      end
+      out << text
+      out
+    end
+
     # What {quote_text} writes for byte `b`, "" for the byte itself. An if
     # chain (NOTES.md rule 110).
     # @api private
